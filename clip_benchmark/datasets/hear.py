@@ -3,11 +3,11 @@
 import json
 import os
 import shutil
-import tempfile
 from pathlib import Path
 
 import torch
-from torchvision.datasets.utils import download_and_extract_archive
+
+from .audio_data import prepare
 
 PREFIX = "hear/"
 # The 48 kHz tasks of the HEAR NeurIPS 2021 release (2021.3) on Zenodo, except Beehive and Maestro.
@@ -18,21 +18,10 @@ TASKS = [
     "speech_commands-v0.0.2-full", "tfds_crema_d-1.0.0-full", "tfds_gtzan-1.0.0-full",
     "tfds_gtzan_music_speech-1.0.0-full", "vox_lingua_top10-hear2021-full", "vocal_imitation-v1.1.3-full",
 ]
-ZENODO = "https://zenodo.org/records/6332517/files/hear2021-{}-48000.tar.gz"
 
 
 def dataset_names():
     return [PREFIX + name for name in TASKS]
-
-
-def download(name, root):
-    """Fetch and unpack a task from Zenodo into `root/<name>`."""
-    Path(root).mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=f".{name}.", dir=root) as temporary:
-        download_and_extract_archive(ZENODO.format(name), temporary, remove_finished=True)
-        # the archives unpack to tasks/<name>, some of them inside a hear-2021.0.6/ directory
-        source, = [*Path(temporary).glob(f"tasks/{name}"), *Path(temporary).glob(f"*/tasks/{name}")]
-        source.rename(Path(root) / name)
 
 
 class HEARModel(torch.nn.Module):
@@ -76,9 +65,7 @@ def run(args, model, transform, tokenizer):
     output = Path(args.output)
     done = output / ".done.embeddings"
     if not (args.skip_existing and done.exists()):
-        task = Path(args.dataset_root) / name
-        if not task.exists():
-            download(name, args.dataset_root)
+        task = prepare("hear", name.replace("-", "_"), args.dataset_root)
         for marker in (done, output / "prediction-done.json"):
             marker.unlink(missing_ok=True)
         embedding = Embedding(__name__, model_options={"model": model, "transform": transform})

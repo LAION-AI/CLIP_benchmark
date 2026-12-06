@@ -451,13 +451,18 @@ checkpoint file as `--pretrained`, or `local-dir:<directory>`.
 laion/clap-htsat-unfused (`CLAP-HTSAT-tiny-Roberta-base-fused` for laion/clap-htsat-fused).
 
 ```bash
-# all tasks of MAEB (30), MSEB (57) and HEAR (17), each task into its own directory; the data is downloaded when missing
+# all tasks of MAEB (30), MSEB (57) and HEAR (17), each task into its own directory
 clip_benchmark eval --model_type clap2 --model hf-hub:laion/clap2-large-audioxl-s1B --dataset maeb mseb hear \
     --dataset_root data --batch_size 8 --output 'results/clap2-large-audioxl-s1B/{dataset}.json'
 # a single task
 clip_benchmark eval --model_type clap2 --model hf-hub:laion/clap2-large-audioxl-s1B --dataset maeb/BeijingOpera \
     --output 'results/clap2-large-audioxl-s1B/{dataset}.json'
 ```
+
+The data of all three benchmarks comes from one WebDataset repository,
+[laion/clap-benchmark](https://huggingface.co/datasets/laion/clap-benchmark) (subsets `maeb`, `mseb` and `hear`, one
+split per source dataset). The split of a task is downloaded when it is first needed and written to
+`--dataset_root/<subset>/<split>` in the layout its library reads, so each benchmark runs unchanged on its own data.
 
 MAEB, MSEB and HEAR write the native results of their libraries into a directory per task, `--output` without `.json`
 (`--skip_existing` keeps finished tasks). Audio is not truncated: NaFlex models process every clip at its native length
@@ -466,15 +471,11 @@ MAEB, MSEB and HEAR write the native results of their libraries into a directory
 **MAEB** is evaluated by MTEB (`MAEB(beta)`, mteb 2.21). Text written entirely in capitals (at least three words, e.g.
 the GigaSpeech transcripts) is lowercased. `--seed` seeds the probes and clustering.
 
-**MSEB** runs the upstream evaluation. The collection `mseb` holds its 57
-English sound and text embedding tasks. Its
-source datasets go to `--dataset_root/fsd50k`, `birdset` and `svq`: MSEB downloads FSD50K, and the English part of
-[SVQ](https://huggingface.co/datasets/google/svq) and the BirdSet files MSEB reads
-([laion/eval-mseb-birdset](https://huggingface.co/datasets/laion/eval-mseb-birdset), made from the test data of
-[BirdSet](https://huggingface.co/datasets/DBD-research-group/BirdSet)) are downloaded.
+**MSEB** runs the upstream evaluation. The collection `mseb` holds its 57 English sound and text embedding tasks, on
+FSD50K, the English part of [SVQ](https://huggingface.co/datasets/google/svq) and the ten
+[BirdSet](https://huggingface.co/datasets/DBD-research-group/BirdSet) test sets.
 
-**HEAR** tasks are downloaded from the HEAR 2021 release on [Zenodo](https://zenodo.org/records/6332517) into
-`--dataset_root` when missing. Timestamp embeddings are those of a centered 1 s window every 50 ms. The command writes
+**HEAR** uses the 48 kHz tasks of the HEAR 2021 release ([Zenodo](https://zenodo.org/records/6332517)). Timestamp embeddings are those of a centered 1 s window every 50 ms. The command writes
 the embeddings and heareval's scores (`test.predicted-scores.json`). heareval pins outdated dependencies, so it is
 installed without them:
 
