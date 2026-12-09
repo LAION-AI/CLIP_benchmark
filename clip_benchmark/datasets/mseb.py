@@ -6,7 +6,8 @@ from typing import Sequence
 
 import numpy as np
 import torch
-from huggingface_hub import snapshot_download
+
+from .audio_data import prepare
 try:
     from mseb import encoder, types
 except ImportError as e:
@@ -70,10 +71,11 @@ def dataset_names():
             + [f"SVQClustering{l}" for l in locales] + [f"SVQ{l}{t}" for l in locales for t in svq]]
 
 
-def data_dir(root, name):
-    """MSEB reads each source dataset from one directory (SVQ: the 2.0 layout of google/svq); it downloads FSD50K itself."""
-    source = next(s for s in ("FSD50K", "Birdset", "SVQ") if name.startswith(s))
-    return str(Path(root) / {"FSD50K": "fsd50k", "Birdset": "birdset", "SVQ": "svq/2.0.0"}[source])
+def split(name):
+    """The laion/clap-benchmark split (in the layout MSEB reads) of a task: fsd50k, svq or birdset_<configuration>."""
+    if name.startswith("Birdset"):
+        return "birdset_" + name.removeprefix("BirdsetClustering").removeprefix("Birdset").removesuffix("Classification")
+    return next(source.lower() for source in ("FSD50K", "SVQ") if name.startswith(source))
 
 
 def run(args, model, transform, tokenizer):
@@ -93,15 +95,7 @@ def run(args, model, transform, tokenizer):
             shutil.rmtree(cache)
     if not flags.FLAGS.is_parsed():
         flags.FLAGS(["clip_benchmark"], known_only=True)
-    basepath = data_dir(args.dataset_root, name)
-    if name.startswith("Birdset"):  # the BirdSet files MSEB reads, made from BirdSet's test_5s data
-        snapshot_download("laion/eval-mseb-birdset", repo_type="dataset", revision="7f26b0b89b6c17d74ec580e06a5eec5e8a966ded",
-                          local_dir=basepath)
-    if name.startswith("SVQ"):  # MSEB reads SVQ from disk: the English part of SVQ 2.0
-        snapshot_download("google/svq", repo_type="dataset", revision="74f17ec92f0654860c160029d3542199626f63ef",
-                          local_dir=Path(basepath).parent, allow_patterns=[
-                              "2.0.0/utt_index.jsonl", "2.0.0/utts_en_*.parquet", "2.0.0/*_in_lang*index.parquet"])
-    flags.FLAGS["dataset_basepath"].value = basepath
+    flags.FLAGS["dataset_basepath"].value = str(prepare("mseb", split(name), args.dataset_root))
     flags.FLAGS[task.TASK_CACHE_BASEPATH.name].value = str(cache / "tasks")
     evaluator = runner.DirectRunner(
         encoder=MSEBEncoder(model, transform, tokenizer, args.device), batch_size=args.batch_size,

@@ -1,17 +1,17 @@
 """MAEB (Massive Audio Embedding Benchmark): task selection and encoder interface; evaluation is done by MTEB."""
 
+import re
 from pathlib import Path
 
-import datasets
 import mteb
 import numpy as np
 import torch
-from huggingface_hub import snapshot_download
 from mteb._set_seed import _set_seed
-from mteb.abstasks.retrieval import AbsTaskRetrieval
 from mteb.models.abs_encoder import AbsEncoder
 from mteb.models.modality_collators import AudioCollator
 from mteb.models.model_meta import ModelMeta, ScoringFunction
+
+from .audio_data import prepare
 
 PREFIX = "maeb/"
 
@@ -72,17 +72,15 @@ class MAEBEncoder(AbsEncoder):
 
 
 def run(args, model, transform, tokenizer):
-    """Evaluate the task `args.dataset` ("maeb/<task>"); data is downloaded by MTEB. `args.seed` seeds the
+    """Evaluate the task `args.dataset` ("maeb/<task>") with MTEB. `args.seed` seeds the
     probes and clustering (MTEB's own default is 42)."""
     task = _tasks()[args.dataset.removeprefix(PREFIX)]
     task.seed = args.seed
     task.rng_state, task.np_rng = _set_seed(args.seed)
-    if datasets.config.HF_HUB_OFFLINE and type(task).load_data is AbsTaskRetrieval.load_data:
-        # Offline, `datasets` lists a cached Hub dataset with the single config "default", so MTEB's retrieval loader
-        # does not find the qrels and top_ranked configs: it reads the cached snapshot directory instead.
-        source = type(task).metadata.dataset
-        path = snapshot_download(source["path"], repo_type="dataset", revision=source["revision"], local_files_only=True)
-        task.metadata = type(task).metadata.model_copy(update={"dataset": {**source, "path": path}})
+    # MTEB reads the task's Hub dataset from its copy in laion/clap-benchmark (the files the task loads)
+    source = type(task).metadata.dataset
+    path = prepare("maeb", re.sub(r"\W", "_", source["path"].split("/")[-1]), args.dataset_root)
+    task.metadata = type(task).metadata.model_copy(update={"dataset": {**source, "path": str(path)}})
     encoder = MAEBEncoder(model, transform, tokenizer, args.model, args.device)
     return mteb.evaluate(
         encoder,
