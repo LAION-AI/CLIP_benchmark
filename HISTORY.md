@@ -1,5 +1,10 @@
 ## History
 
+### 1.7.1
+
+- Read MAEB, MSEB and HEAR data from `laion/clap-benchmark` on Hugging Face (#161)
+- Document installing with `uv` in README (#158)
+
 ### 1.7.0
 
 - Add audio-text (CLAP) evaluation on MAEB, MSEB and HEAR (#154)
