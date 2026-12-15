@@ -125,6 +125,7 @@ def average_precision_per_class(scores, targets):
     """
     Compute average precision  for each class
     this metric is used for multi-label classification
+    Equal scores form one decision threshold, independent of image order.
     see explanations here https://fangdahan.medium.com/calculate-mean-average-precision-map-for-multi-label-classification-b082679d31be
     Code is adapted from https://github.com/pytorch/tnt/blob/master/torchnet/meter/meter.py, thanks to the authors of `tnt`.
 
@@ -152,11 +153,19 @@ def average_precision_per_class(scores, targets):
         # sort scores
         scores_k = scores[:, k]
         targets_k = targets[:, k]
-        _, sortind = torch.sort(scores_k, 0, True)
+        sorted_scores, sortind = torch.sort(scores_k, 0, True)
         truth = targets_k[sortind]
         tp = truth.float().cumsum(0)
         # compute precision curve
         precision = tp.div(rg)
+        # A threshold includes all equal scores, independent of row order.
+        _, group_sizes = torch.unique_consecutive(
+            sorted_scores, return_counts=True
+        )
+        group_ends = group_sizes.cumsum(0) - 1
+        precision = torch.repeat_interleave(
+            precision[group_ends], group_sizes
+        )
         # compute average precision
         ap[k] = precision[truth.bool()].sum() / max(float(truth.sum()), 1)
     return ap
