@@ -2,6 +2,7 @@
 
 """Tests for `clip_benchmark` package."""
 
+import json
 import os
 from clip_benchmark.cli import run
 import logging
@@ -151,3 +152,19 @@ def test_eval_valid_args(argv, model, pretrained, monkeypatch):
     args = _parse_eval(argv, monkeypatch)
     assert args.model == model
     assert args.pretrained == pretrained
+
+
+def test_skip_load_saves_metrics(tmp_path, monkeypatch):
+    # --skip_load reuses the cached features, neither the model nor the test dataset are loaded
+    from clip_benchmark import cli
+    monkeypatch.setattr(cli.linear_probe, "evaluate", lambda *args, **kwargs: {"lp_acc1": 1.0})
+
+    class args(linear_probe_args):
+        skip_load = True
+        dump_classnames = False
+        dump_templates = False
+        output = str(tmp_path / "result.json")
+
+    run(args)
+    with open(args.output) as f:
+        assert json.load(f)["metrics"] == {"lp_acc1": 1.0}
